@@ -112,7 +112,24 @@ body.view-max #console { display: none; }
 
 
     #visitorCount{margin-left:4px;padding:2px 8px;border-radius:999px;border:1px solid #3d4452;background:#1b1d22;color:#c9d4e8;font-size:12px;white-space:nowrap}
-</style>
+
+    /* Use with AI panel */
+    .ai-help-overlay { position: fixed; inset: 0; z-index: 60; background: rgba(8, 9, 12, 0.6); display: flex; align-items: center; justify-content: center; padding: 10px; }
+    .ai-help-overlay[hidden] { display: none; }
+    .ai-help-card { background: #24272e; color: #e8e8ea; border: 1px solid #3a3f4b; border-radius: 10px; width: min(520px, 100%); max-height: 100%; overflow: auto; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); }
+    .ai-help-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid #353943; position: sticky; top: 0; background: #24272e; z-index: 1; }
+    .ai-help-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
+    .ai-help-x { margin-left: auto; background: none; border: none; color: #ccc; font-size: 18px; cursor: pointer; padding: 4px 6px; }
+    .ai-help-body { padding: 12px 14px 16px; font-size: 14px; line-height: 1.45; }
+    .ai-help-body p, .ai-help-body ol, .ai-help-body ul { margin: 0 0 10px; }
+    .ai-help-body ol { padding-left: 1.25em; }
+    .ai-help-links { list-style: none; padding: 0; margin: 0 0 10px; }
+    .ai-help-links li { margin: 0 0 4px; }
+    .ai-help-links a { color: #6cb6ff; word-break: break-all; }
+    .ai-help-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .ai-help-msg { font-size: 12px; color: #8fd19e; min-height: 16px; margin-top: 6px; }
+
+  </style>
 </head>
 <body>
 <div id="app">
@@ -123,6 +140,7 @@ body.view-max #console { display: none; }
       <select id="creatures" aria-label="Black Budget creatures" title="Spawn a creature from Black Budget 99 Nights"><option value="">🛸 Creatures…</option></select>
       <select id="items" aria-label="Black Budget items" title="Spawn an item, tool, building or prop from Black Budget 99 Nights"><option value="">🎒 Items…</option></select>
       <button id="imageBtn" class="btn" title="Turn a picture into a Roblox item">🖼 Image</button>
+      <button id="aiHelpBtn" class="btn" title="Instructions for using this playground with Claude, ChatGPT, Gemini, or other AIs">Use with AI</button>
       <button id="run" class="btn run" title="Run (Ctrl+Enter)">▶ Run</button>
       <button id="stop" class="btn" title="Stop running scripts">■ Stop</button>
       <button id="reset" class="btn" title="Reset scene">↺ Reset</button>
@@ -31163,6 +31181,150 @@ window.__onRun=code=>{pad.hidden=!/UserInputService/.test(code)};
       try { last = localStorage.getItem("visitor-last"); } catch (e) {}
       el.textContent = last ? ("Visitors: " + Number(last).toLocaleString("en-US")) : "Visitors: —";
     });
+})();
+</script>
+
+<div id="aiHelpOverlay" class="ai-help-overlay" hidden>
+  <div class="ai-help-card" role="dialog" aria-modal="true" aria-labelledby="aiHelpTitle">
+    <div class="ai-help-head">
+      <h2 id="aiHelpTitle">Use with another AI</h2>
+      <button type="button" class="ai-help-x" id="aiHelpClose" title="Close">✕</button>
+    </div>
+    <div class="ai-help-body">
+      <p>This playground is a free browser app where you write Roblox Luau and watch it run in 3D. You can use Claude, ChatGPT, Gemini, or any other AI as a second developer.</p>
+      <p><strong>How to use it</strong></p>
+      <ol>
+        <li>Click <strong>Copy instructions</strong>. That copies a prompt with your current script and how this app works.</li>
+        <li>Paste it into the other AI, then describe the change you want or share an error from the output log.</li>
+        <li>Paste the AI's Luau into the Script editor and press <strong>Run</strong>.</li>
+        <li>If something looks wrong, send a screenshot of the 3D view and the output log so the AI can debug.</li>
+      </ol>
+      <p><strong>Open the playground</strong></p>
+      <ul class="ai-help-links">
+        <li><a href="https://kendellmccallister.github.io/roblox-luau-playground/" target="_blank" rel="noopener">GitHub Pages</a></li>
+        <li><a href="https://roblox-luau-playground.itch.io/roblox-luau-playground" target="_blank" rel="noopener">itch.io</a></li>
+        <li><a href="https://roblox-luau-playground.surge.sh/" target="_blank" rel="noopener">Surge</a></li>
+      </ul>
+      <p>The playground also has a built-in AI squad (Kai, Rook, Sage, Wren) that can play-test scenes.</p>
+      <div class="ai-help-actions">
+        <button type="button" class="btn run" id="aiHelpCopy">Copy instructions</button>
+        <button type="button" class="btn" id="aiHelpDone">Close</button>
+      </div>
+      <div class="ai-help-msg" id="aiHelpMsg" aria-live="polite"></div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var overlay = document.getElementById("aiHelpOverlay");
+  var openBtn = document.getElementById("aiHelpBtn");
+  var closeBtn = document.getElementById("aiHelpClose");
+  var doneBtn = document.getElementById("aiHelpDone");
+  var copyBtn = document.getElementById("aiHelpCopy");
+  var msg = document.getElementById("aiHelpMsg");
+  if (!overlay || !openBtn) return;
+
+  function openPanel() {
+    overlay.hidden = false;
+    if (msg) msg.textContent = "";
+    if (copyBtn) copyBtn.focus();
+  }
+  function closePanel() {
+    if (overlay.hidden) return;
+    overlay.hidden = true;
+    openBtn.focus();
+  }
+  function getEditorCode() {
+    try {
+      var ed = window.__editor;
+      if (ed && ed.state && ed.state.doc) return ed.state.doc.toString();
+    } catch (e) {}
+    return "";
+  }
+  function buildPrompt() {
+    var code = getEditorCode();
+    return [
+      "You are helping me use the Roblox Luau Playground, a free browser app where I write Roblox Luau and watch it run in 3D.",
+      "",
+      "Public links:",
+      "- https://kendellmccallister.github.io/roblox-luau-playground/",
+      "- https://roblox-luau-playground.itch.io/roblox-luau-playground",
+      "- https://roblox-luau-playground.surge.sh/",
+      "",
+      "How we will work together:",
+      "- I will paste code or describe a change I want.",
+      "- You write or fix Roblox Luau for the playground.",
+      "- I paste it into the editor and press Run.",
+      "- I can send a screenshot of the 3D view and the output log so you can debug.",
+      "",
+      "The playground runs real Luau but only mocks Roblox services.",
+      "Working: Workspace, Players (one local player), Lighting, RunService, TweenService, Debris, UserInputService, CollectionService, PathfindingService, HttpService GUID/JSON.",
+      "Stubs: DataStoreService is in-memory only; RemoteEvent/RemoteFunction go nowhere; InsertService:LoadAsset errors; Terrain edits are ignored.",
+      "",
+      "There is also a built-in AI squad (Kai, Rook, Sage, Wren) that can play-test scenes.",
+      "",
+      "Current code in the editor:",
+      "",
+      "```lua",
+      code || "(the editor is empty)",
+      "```",
+      ""
+    ].join("\n");
+  }
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }).catch(function () {
+        return fallbackCopy(text);
+      });
+    }
+    return Promise.resolve(fallbackCopy(text));
+  }
+  function fallbackCopy(text) {
+    try {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      var ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return !!ok;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // Expose the prompt builder for local verification.
+  window.__buildAiHelpPrompt = buildPrompt;
+
+  openBtn.addEventListener("click", openPanel);
+  if (closeBtn) closeBtn.addEventListener("click", closePanel);
+  if (doneBtn) doneBtn.addEventListener("click", closePanel);
+  overlay.addEventListener("click", function (e) {
+    if (e.target === overlay) closePanel();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && !overlay.hidden) {
+      e.preventDefault();
+      closePanel();
+    }
+  });
+  if (copyBtn) copyBtn.addEventListener("click", function () {
+    var text = buildPrompt();
+    copyText(text).then(function (ok) {
+      if (msg) msg.textContent = ok
+        ? "Copied. Paste this into Claude, ChatGPT, Gemini, or another AI."
+        : "Copy failed. You can try again, or ask me to show the text.";
+      if (ok) {
+        var prev = copyBtn.textContent;
+        copyBtn.textContent = "Copied!";
+        setTimeout(function () { copyBtn.textContent = prev; }, 1600);
+      }
+    });
+  });
 })();
 </script>
 </body>
