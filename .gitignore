@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# roblox-qa local tools and run output
+roblox-qa/.tools/
+roblox-qa/.venv/
+roblox-qa/runs/
+roblox-qa/qa-runs/
+qa-runs/
+*.qa-out/
+
+# OS
+.DS_Store
+Thumbs.db
