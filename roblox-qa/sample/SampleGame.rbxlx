@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="utf-8"?>
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
+<Item class="Workspace" referent="RBX3">
+<Properties>
+<string name="Name">Workspace</string>
+</Properties>
+<Item class="SpawnLocation" referent="RBX1">
+<Properties>
+<string name="Name">SpawnLocation</string>
+<bool name="Anchored">true</bool>
+<Vector3 name="Size"><X>12</X><Y>1</Y><Z>12</Z></Vector3>
+<CoordinateFrame name="CFrame"><X>0</X><Y>0.5</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+</Properties>
+</Item>
+<Item class="Part" referent="RBX2">
+<Properties>
+<string name="Name">Baseplate</string>
+<bool name="Anchored">true</bool>
+<Vector3 name="Size"><X>80</X><Y>1</Y><Z>80</Z></Vector3>
+<CoordinateFrame name="CFrame"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+</Properties>
+</Item>
+</Item>
+<Item class="ReplicatedStorage" referent="RBX5">
+<Properties>
+<string name="Name">ReplicatedStorage</string>
+</Properties>
+<Item class="RemoteEvent" referent="RBX4">
+<Properties>
+<string name="Name">Ping</string>
+</Properties>
+</Item>
+</Item>
+<Item class="ServerScriptService" referent="RBX7">
+<Properties>
+<string name="Name">ServerScriptService</string>
+</Properties>
+<Item class="Script" referent="RBX6">
+<Properties>
+<string name="Name">SampleServer</string>
+<ProtectedString name="Source"><![CDATA[-- Sample server script for roblox-qa.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local ping = ReplicatedStorage:FindFirstChild("Ping")
+if not ping then
+	ping = Instance.new("RemoteEvent")
+	ping.Name = "Ping"
+	ping.Parent = ReplicatedStorage
+end
+
+ping.OnServerEvent:Connect(function(player, msg)
+	if typeof(msg) ~= "string" then
+		return
+	end
+	if #msg > 80 then
+		return
+	end
+	ping:FireClient(player, "pong:" .. msg)
+end)
+
+Players.PlayerAdded:Connect(function(player)
+	print("sample join", player.Name)
+end)
+]]></ProtectedString>
+</Properties>
+</Item>
+</Item>
+<Item class="StarterGui" referent="RBX13">
+<Properties>
+<string name="Name">StarterGui</string>
+</Properties>
+<Item class="ScreenGui" referent="RBX12">
+<Properties>
+<string name="Name">SampleHud</string>
+<bool name="ResetOnSpawn">false</bool>
+<bool name="IgnoreGuiInset">false</bool>
+</Properties>
+<Item class="TextLabel" referent="RBX8">
+<Properties>
+<string name="Name">Title</string>
+<string name="Text">Sample Game</string>
+<bool name="Visible">true</bool>
+<UDim2 name="Position"><XS>0</XS><XO>16</XO><YS>0</YS><YO>16</YO></UDim2>
+<UDim2 name="Size"><XS>0</XS><XO>220</XO><YS>0</YS><YO>36</YO></UDim2>
+<int name="ZIndex">1</int>
+</Properties>
+</Item>
+<Item class="TextButton" referent="RBX9">
+<Properties>
+<string name="Name">ShopButton</string>
+<string name="Text">Shop</string>
+<bool name="Visible">true</bool>
+<bool name="Active">true</bool>
+<bool name="Selectable">true</bool>
+<UDim2 name="Position"><XS>0</XS><XO>16</XO><YS>0</YS><YO>60</YO></UDim2>
+<UDim2 name="Size"><XS>0</XS><XO>120</XO><YS>0</YS><YO>44</YO></UDim2>
+</Properties>
+</Item>
+<Item class="Frame" referent="RBX11">
+<Properties>
+<string name="Name">ShopPanel</string>
+<bool name="Visible">false</bool>
+<UDim2 name="Position"><XS>0.5</XS><XO>-140</XO><YS>0.5</YS><YO>-90</YO></UDim2>
+<UDim2 name="Size"><XS>0</XS><XO>280</XO><YS>0</YS><YO>180</YO></UDim2>
+</Properties>
+<Item class="TextButton" referent="RBX10">
+<Properties>
+<string name="Name">CloseButton</string>
+<string name="Text">Close</string>
+<bool name="Visible">true</bool>
+<bool name="Active">true</bool>
+<bool name="Selectable">true</bool>
+<UDim2 name="Position"><XS>0</XS><XO>8</XO><YS>0</YS><YO>8</YO></UDim2>
+<UDim2 name="Size"><XS>0</XS><XO>80</XO><YS>0</YS><YO>36</YO></UDim2>
+</Properties>
+</Item>
+</Item>
+</Item>
+</Item>
+<Item class="StarterPlayer" referent="RBX16">
+<Properties>
+<string name="Name">StarterPlayer</string>
+</Properties>
+<Item class="StarterPlayerScripts" referent="RBX15">
+<Properties>
+<string name="Name">StarterPlayerScripts</string>
+</Properties>
+<Item class="LocalScript" referent="RBX14">
+<Properties>
+<string name="Name">SampleClient</string>
+<ProtectedString name="Source"><![CDATA[-- Sample client HUD with basic gamepad focus + Circle-to-close.
+local Players = game:GetService("Players")
+local GuiService = game:GetService("GuiService")
+local UserInputService = game:GetService("UserInputService")
+local player = Players.LocalPlayer
+local pg = player:WaitForChild("PlayerGui")
+local gui = pg:FindFirstChild("SampleHud")
+if gui then
+	local shop = gui:FindFirstChild("ShopButton", true)
+	local panel = gui:FindFirstChild("ShopPanel", true)
+	local close = gui:FindFirstChild("CloseButton", true)
+	local function setOpen(open)
+		if not panel then
+			return
+		end
+		panel.Visible = open
+		if open and close then
+			GuiService.SelectedObject = close
+		elseif shop then
+			GuiService.SelectedObject = shop
+		end
+	end
+	if shop and panel then
+		shop.Activated:Connect(function()
+			setOpen(not panel.Visible)
+		end)
+	end
+	if close then
+		close.Activated:Connect(function()
+			setOpen(false)
+		end)
+	end
+	UserInputService.InputBegan:Connect(function(input, _gp)
+		if input.KeyCode == Enum.KeyCode.ButtonB and panel and panel.Visible then
+			setOpen(false)
+		end
+	end)
+end
+]]></ProtectedString>
+</Properties>
+</Item>
+</Item>
+</Item>
+<Item class="Lighting" referent="RBX17">
+<Properties>
+<string name="Name">Lighting</string>
+</Properties>
+</Item>
+<Item class="ServerStorage" referent="RBX18">
+<Properties>
+<string name="Name">ServerStorage</string>
+</Properties>
+</Item>
+</roblox>

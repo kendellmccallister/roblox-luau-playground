@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>roblox-qa 3D Replay Viewer</title>
+<style>
+  html,body{margin:0;height:100%;background:#0e1420;color:#e6edf7;font:14px system-ui,sans-serif;overflow:hidden}
+  #c{display:block;width:100vw;height:100vh;touch-action:none}
+  #bar{position:fixed;left:0;right:0;bottom:0;padding:8px 12px;background:rgba(10,14,24,.85);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  #bar button,#bar select,#bar input[type=file]{background:#1d2940;color:#e6edf7;border:1px solid #3a4a6a;border-radius:6px;padding:4px 8px}
+  #tl{flex:1;min-width:160px}
+  #hud{position:fixed;top:10px;left:10px;background:rgba(10,14,24,.8);padding:8px 10px;border-radius:8px;max-width:46vw;max-height:50vh;overflow:auto}
+  #hud h1{font-size:15px;margin:0 0 4px;color:#ffe16e}
+  .ev{font-size:12px;color:#cfd8ea}
+  .err{color:#ff8a8a}
+  #drop{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:20px;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><h1>roblox-qa 3D replay</h1><div id="info">Load a replay.json (picker, drag &amp; drop, or ?replay=URL).</div><div id="events"></div></div>
+<div id="drop"></div>
+<div id="bar">
+  <input type="file" id="file" accept=".json,application/json">
+  <button id="play">Play</button>
+  <input type="range" id="tl" min="0" max="0" value="0">
+  <span id="time">0.0s</span>
+  <label>Speed <select id="speed"><option>0.5</option><option selected>1</option><option>2</option><option>4</option></select></label>
+  <label>Camera <select id="cam"><option value="orbit">Orbit</option><option value="Kai">Follow Kai</option><option value="Rook">Follow Rook</option><option value="Sage">Follow Sage</option><option value="Wren">Follow Wren</option></select></label>
+</div>
+<script>
+const canvas = document.getElementById('c'), ctx = canvas.getContext('2d');
+let W = 0, H = 0;
+function resize(){ const d = window.devicePixelRatio || 1; W = canvas.clientWidth; H = canvas.clientHeight; canvas.width = W * d; canvas.height = H * d; ctx.setTransform(d,0,0,d,0,0); }
+window.addEventListener('resize', resize); resize();
+
+let replay = null, frame = 0, playing = false, lastT = 0;
+const orbit = { yaw: 0.8, pitch: 0.6, dist: 120, tx: 0, ty: 0, tz: 0 };
+const SQUAD = { Kai: '#ff5a5a', Rook: '#5096ff', Sage: '#5adc78', Wren: '#fad246' };
+
+function hex(s){ return '#' + (s || 'a0a0a0'); }
+function load(obj){
+  if (!obj || !Array.isArray(obj.frames)) { alert('Not a roblox-qa replay.json'); return; }
+  replay = obj; frame = 0;
+  const tl = document.getElementById('tl'); tl.max = Math.max(0, obj.frames.length - 1); tl.value = 0;
+  // center orbit on static geometry
+  const st = obj.static || [];
+  if (st.length){ let x=0,y=0,z=0; st.forEach(s=>{x+=s.p[0];y+=s.p[1];z+=s.p[2];}); orbit.tx=x/st.length; orbit.ty=y/st.length; orbit.tz=z/st.length; }
+  const f0 = obj.frames[0];
+  if (f0 && f0.agents && f0.agents.length){ const a=f0.agents; orbit.tx=a.reduce((s,v)=>s+v.p[0],0)/a.length; orbit.ty=a.reduce((s,v)=>s+v.p[1],0)/a.length; orbit.tz=a.reduce((s,v)=>s+v.p[2],0)/a.length; }
+  document.getElementById('info').textContent = `${obj.frames.length} frames @ ${obj.fps || 5} fps · ${(obj.static||[]).length} static parts · ${(obj.events||[]).length} events`;
+  document.getElementById('drop').textContent = '';
+}
+
+// camera
+function camera(){
+  const mode = document.getElementById('cam').value;
+  let tx = orbit.tx, ty = orbit.ty, tz = orbit.tz;
+  if (mode !== 'orbit' && replay){
+    const fr = replay.frames[frame];
+    const a = fr && fr.agents && fr.agents.find(v => v.n === mode);
+    if (a){ tx = a.p[0]; ty = a.p[1]; tz = a.p[2]; }
+  }
+  const cp = Math.cos(orbit.pitch), sp = Math.sin(orbit.pitch);
+  const eye = [tx + orbit.dist * cp * Math.sin(orbit.yaw), ty + orbit.dist * sp, tz + orbit.dist * cp * Math.cos(orbit.yaw)];
+  let f = [tx-eye[0], ty-eye[1], tz-eye[2]]; const n = Math.hypot(...f) || 1; f = f.map(v => v/n);
+  let r = [f[2], 0, -f[0]]; const rn = Math.hypot(r[0], r[2]) || 1; r = [r[0]/rn, 0, r[2]/rn];
+  const u = [r[1]*f[2]-r[2]*f[1], r[2]*f[0]-r[0]*f[2], r[0]*f[1]-r[1]*f[0]];
+  return { eye, f, r, u, focal: W * 0.9 };
+}
+function proj(cam, p){
+  const d = [p[0]-cam.eye[0], p[1]-cam.eye[1], p[2]-cam.eye[2]];
+  const z = d[0]*cam.f[0]+d[1]*cam.f[1]+d[2]*cam.f[2];
+  if (z < 0.5) return null;
+  const x = d[0]*cam.r[0]+d[1]*cam.r[1]+d[2]*cam.r[2];
+  const y = d[0]*cam.u[0]+d[1]*cam.u[1]+d[2]*cam.u[2];
+  return [W/2 + x/z*cam.focal, H/2 - y/z*cam.focal, z];
+}
+function shade(hexColor, f){
+  const c = hexColor.replace('#',''); const v = [0,2,4].map(i => Math.max(0, Math.min(255, Math.round(parseInt(c.substr(i,2),16) * f))));
+  return `rgb(${v[0]},${v[1]},${v[2]})`;
+}
+function boxPrims(cam, p, s, ryDeg, color){
+  const a = (ryDeg || 0) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+  const cs = [];
+  for (const sx of [-1,1]) for (const sy of [-1,1]) for (const sz of [-1,1]) {
+    const x = sx*s[0]/2, z = sz*s[2]/2;
+    cs.push([p[0] + x*ca + z*sa, p[1] + sy*s[1]/2, p[2] - x*sa + z*ca]);
+  }
+  const id = (sx,sy,sz) => sx*4 + sy*2 + sz;
+  const faces = [[id(0,0,0),id(1,0,0),id(1,0,1),id(0,0,1)],[id(0,1,0),id(1,1,0),id(1,1,1),id(0,1,1)],[id(0,0,0),id(0,1,0),id(0,1,1),id(0,0,1)],
+                 [id(1,0,0),id(1,1,0),id(1,1,1),id(1,0,1)],[id(0,0,0),id(1,0,0),id(1,1,0),id(0,1,0)],[id(0,0,1),id(1,0,1),id(1,1,1),id(0,1,1)]];
+  const fs = [0.6,1.0,0.8,0.75,0.9,0.85];
+  const out = [];
+  faces.forEach((fc, k) => {
+    const pr = fc.map(i => proj(cam, cs[i]));
+    if (pr.some(q => !q)) return;
+    out.push({ d: pr.reduce((s,q)=>s+q[2],0)/4, pts: pr, color: shade(color, fs[k]) });
+  });
+  return out;
+}
+
+function draw(){
+  ctx.fillStyle = '#87beeB'; ctx.fillRect(0, 0, W, H);
+  if (!replay) { requestAnimationFrame(draw); return; }
+  const fr = replay.frames[Math.min(frame, replay.frames.length-1)];
+  const cam = camera();
+  let prims = [];
+  for (const s of (replay.static || [])) { if ((s.t||0) > 0.9) continue; prims = prims.concat(boxPrims(cam, s.p, s.s, (s.r||[0,0,0])[1], hex(s.c))); }
+  for (const o of (fr.loose || [])) prims = prims.concat(boxPrims(cam, o.p, o.s || [2,2,2], 0, hex(o.c || 'b08050')));
+  const labels = [];
+  for (const a of (fr.agents || [])){
+    const col = a.kind === 'squad' ? (SQUAD[a.n] || '#dddddd') : '#966ec8';
+    prims = prims.concat(boxPrims(cam, a.p, a.seated ? [3,3,4] : [2,5,1.2], a.yaw || 0, col));
+    const q = proj(cam, [a.p[0], a.p[1] + 4.5, a.p[2]]);
+    if (q) labels.push({ x: q[0], y: q[1], n: a.n.replace('[BOT] ', ''), col, hp: a.hp });
+  }
+  prims.sort((p,q) => q.d - p.d);
+  for (const p of prims){ ctx.beginPath(); p.pts.forEach((q,i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath(); ctx.fillStyle = p.color; ctx.fill(); ctx.strokeStyle = 'rgba(30,30,30,.6)'; ctx.stroke(); }
+  ctx.font = 'bold 13px system-ui';
+  for (const l of labels){ ctx.fillStyle = '#000'; ctx.fillText(l.n, l.x - 11, l.y - 15); ctx.fillStyle = l.col; ctx.fillText(l.n, l.x - 12, l.y - 16); }
+  document.getElementById('time').textContent = (fr.t || 0).toFixed(1) + 's';
+  // events HUD
+  const evs = (replay.events || []).filter(e => e.t <= (fr.t || 0)).slice(-8);
+  document.getElementById('events').innerHTML = evs.map(e => `<div class="ev ${e.type === 'error' || e.type === 'teleport' ? 'err' : ''}">${(e.t||0).toFixed(1)}s · ${e.type} · ${e.who || ''} ${e.what || (e.dist !== undefined ? e.dist + ' studs' : '')}</div>`).join('');
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+function tick(ts){
+  if (playing && replay){
+    const fps = replay.fps || 5, speed = parseFloat(document.getElementById('speed').value);
+    if (!lastT) lastT = ts;
+    if (ts - lastT >= 1000 / (fps * speed)){ frame = (frame + 1) % replay.frames.length; document.getElementById('tl').value = frame; lastT = ts; }
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+document.getElementById('play').onclick = (e) => { playing = !playing; e.target.textContent = playing ? 'Pause' : 'Play'; lastT = 0; };
+document.getElementById('tl').oninput = (e) => { frame = parseInt(e.target.value) || 0; };
+
+// input: orbit drag, wheel zoom, pinch
+let drag = null;
+canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => { if (!drag) return; orbit.yaw -= (e.clientX - drag.x) * 0.008; orbit.pitch = Math.max(0.05, Math.min(1.5, orbit.pitch + (e.clientY - drag.y) * 0.006)); drag = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener('pointerup', () => drag = null);
+canvas.addEventListener('wheel', e => { e.preventDefault(); orbit.dist = Math.max(10, Math.min(1500, orbit.dist * (e.deltaY > 0 ? 1.1 : 0.9))); }, { passive: false });
+
+function readFile(f){ const r = new FileReader(); r.onload = () => { try { load(JSON.parse(r.result)); } catch (err) { alert('Bad JSON: ' + err); } }; r.readAsText(f); }
+document.getElementById('file').onchange = (e) => { if (e.target.files[0]) readFile(e.target.files[0]); };
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]); });
+const params = new URLSearchParams(location.search);
+if (params.get('replay')) fetch(params.get('replay')).then(r => r.json()).then(load).catch(err => { document.getElementById('info').textContent = 'Could not load ' + params.get('replay') + ' (' + err + '). Use the file picker.'; });
+</script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+name: roblox-qa
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Setup (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: bash setup.sh
+      - name: Setup (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: .\setup.ps1
+      - name: Generate sample place
+        shell: bash
+        run: python roblox-qa/sample/make_sample.py
+      - name: Unit + end-to-end smoke check
+        shell: bash
+        run: python -m unittest tests.test_qa_cli -v
+      - name: CLI smoke on sample
+        if: runner.os != 'Windows'
+        run: ./bin/roblox-qa check sample --mode smoke --out "$RUNNER_TEMP/qa-sample" --no-typecheck
+      - name: CLI smoke on sample (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: .\roblox-qa.bat check sample --mode smoke --out "$env:RUNNER_TEMP\qa-sample" --no-typecheck
+      - name: Playground entry still present
+        shell: bash
+        run: test -f index.html && test -f .nojekyll

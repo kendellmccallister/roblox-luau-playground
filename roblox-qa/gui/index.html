@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roblox QA</title>
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: #1b1d22; color: #e6e6e6; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: #24272e; border-bottom: 1px solid #353943; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.logo { color: #00a2ff; font-size: 20px; transform: rotate(15deg); display: inline-block; }
+.sub { color: #9aa0ab; font-size: 12px; font-weight: 500; }
+main { max-width: 1100px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
+.card { background: #24272e; border: 1px solid #353943; border-radius: 10px; padding: 14px; }
+h1, h2 { margin: 0 0 8px; }
+h2 { font-size: 16px; }
+label { display: block; font-size: 13px; color: #bbb; margin: 8px 0 4px; }
+input[type=text], select { width: 100%; background: #33373f; color: #eee; border: 1px solid #454a55; border-radius: 6px; padding: 8px 10px; font-size: 14px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.btn { background: #33373f; color: #eee; border: 1px solid #454a55; border-radius: 6px; padding: 8px 12px; font-size: 14px; cursor: pointer; font-weight: 600; }
+.btn.run { background: #00a2ff; border-color: #0086d6; color: #fff; }
+.btn:disabled { opacity: 0.55; cursor: default; }
+.hint { color: #9aa0ab; font-size: 12px; margin-top: 6px; }
+.status { font-size: 12px; padding: 3px 9px; border-radius: 10px; background: #33373f; }
+.status.running { background: #1d6b35; color: #c7ffd6; }
+.status.fail { background: #6b1d1d; color: #ffd0d0; }
+.status.warn { background: #6b5a1d; color: #fff3c4; }
+.status.pass { background: #1d6b35; color: #c7ffd6; }
+#log { background: #1e2026; border: 1px solid #353943; border-radius: 8px; min-height: 140px; max-height: 280px; overflow: auto; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; padding: 8px; white-space: pre-wrap; }
+.verdict { font-size: 28px; font-weight: 800; letter-spacing: 0.04em; }
+.verdict.PASS { color: #5fe36f; }
+.verdict.PASS_WITH_WARNINGS { color: #ffcc55; }
+.verdict.FAIL { color: #ff5c5c; }
+ul.issues { margin: 6px 0 0; padding-left: 18px; }
+ul.issues li { margin: 4px 0; }
+.blocker { color: #ff8a8a; }
+.warning { color: #ffcc55; }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.shots figure { margin: 0; background: #1e2026; border: 1px solid #353943; border-radius: 8px; padding: 8px; }
+.shots img, .shots video { width: 100%; border-radius: 6px; background: #111; }
+.shots figcaption { font-size: 12px; color: #9aa0ab; margin-top: 4px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+td, th { text-align: left; padding: 6px 4px; border-bottom: 1px solid #353943; }
+a { color: #6cb6ff; }
+.tools span { display: inline-block; margin: 2px 6px 2px 0; font-size: 12px; color: #bbb; }
+.ok { color: #8fd18f; }
+.miss { color: #ffaa00; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">◆</span> Roblox QA <span class="sub">local checker · no AI · never publishes</span></div>
+  <span class="status" id="health">checking tools…</span>
+</header>
+<main>
+  <section class="card">
+    <h2>1. Pick a game</h2>
+    <label for="target">Path to a .rbxlx file or a Rojo project folder</label>
+    <input id="target" type="text" placeholder="C:\Users\you\Documents\MyGame.rbxlx   or   sample">
+    <div class="row" style="margin-top:8px">
+      <label class="btn" style="margin:0">Upload .rbxlx<input id="file" type="file" accept=".rbxlx" hidden></label>
+      <button class="btn" id="useSample" type="button">Use sample game</button>
+    </div>
+    <p class="hint">Studio: File → Save to File As → save as <b>.rbxlx</b>. Binary .rbxl is not supported. The checker copies your game and never edits the original.</p>
+    <label for="mode">2. Mode</label>
+    <select id="mode">
+      <option value="smoke" selected>Smoke — fast check (a few minutes)</option>
+      <option value="full">Full — adds AI squad play-test stills/video, soak, chaos</option>
+    </select>
+    <div class="row" style="margin-top:12px">
+      <button class="btn run" id="run" type="button">Run Check</button>
+      <span class="status" id="runStatus">idle</span>
+    </div>
+    <div class="tools" id="tools"></div>
+  </section>
+
+  <section class="card">
+    <h2>Live progress</h2>
+    <div id="log">Ready. Choose a game and click Run Check.</div>
+  </section>
+
+  <section class="card" id="resultCard" hidden>
+    <h2>Verdict</h2>
+    <div class="verdict" id="verdict">—</div>
+    <p class="hint" id="runtime"></p>
+    <h2>Blockers</h2>
+    <ul class="issues" id="blockers"></ul>
+    <h2>Warnings</h2>
+    <ul class="issues" id="warnings"></ul>
+    <h2>Phone / PC HUD screenshots</h2>
+    <div class="shots" id="hud"></div>
+    <h2>PlayStation / gamepad</h2>
+    <div id="gamepad" class="hint">No gamepad result yet.</div>
+    <h2>AI squad play-test</h2>
+    <div class="shots" id="squad"></div>
+    <p class="hint">Squad stills and video appear in Full mode. Smoke still writes HUD screenshots.</p>
+    <h2>Full report</h2>
+    <p id="links"></p>
+  </section>
+
+  <section class="card">
+    <h2>Previous runs</h2>
+    <table>
+      <thead><tr><th>When</th><th>Verdict</th><th>Mode</th><th>Issues</th><th></th></tr></thead>
+      <tbody id="runs"></tbody>
+    </table>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let jobId = null;
+let poll = null;
+
+function setStatus(el, text, cls) {
+  el.textContent = text;
+  el.className = "status" + (cls ? " " + cls : "");
+}
+
+async function health() {
+  const r = await fetch("/api/health");
+  const d = await r.json();
+  const bits = [];
+  bits.push(d.luau ? '<span class="ok">luau found</span>' : '<span class="miss">luau missing — run setup</span>');
+  for (const [k, label] of [["ffmpeg","ffmpeg"],["rojo","rojo"],["selene","selene"],["luau_lsp","luau-lsp"]]) {
+    bits.push(d[k] ? `<span class="ok">${label}</span>` : `<span class="miss">${label} optional</span>`);
+  }
+  $("tools").innerHTML = bits.join("");
+  setStatus($("health"), d.luau ? "ready" : "setup needed", d.luau ? "pass" : "warn");
+}
+
+async function loadRuns() {
+  const r = await fetch("/api/runs");
+  const d = await r.json();
+  const tb = $("runs");
+  tb.innerHTML = "";
+  if (!d.runs.length) {
+    tb.innerHTML = '<tr><td colspan="5" class="hint">No runs yet.</td></tr>';
+    return;
+  }
+  for (const run of d.runs) {
+    const tr = document.createElement("tr");
+    const when = run.generated_at || new Date((run.mtime || 0) * 1000).toLocaleString();
+    tr.innerHTML = `<td>${when}</td><td>${run.verdict || "?"}</td><td>${run.mode || ""}</td><td>${run.blockers} blockers, ${run.warnings} warnings</td><td><a href="/files/${run.id}/REPORT.md" target="_blank">report</a></td>`;
+    tb.appendChild(tr);
+  }
+}
+
+function fillList(el, items, cls) {
+  el.innerHTML = "";
+  if (!items.length) {
+    el.innerHTML = "<li class='hint'>None</li>";
+    return;
+  }
+  for (const it of items) {
+    const li = document.createElement("li");
+    li.className = cls;
+    const loc = [it.file, it.line].filter(Boolean).join(":");
+    li.textContent = (it.id || "") + (loc ? "  " + loc : "") + "  " + (it.message || "");
+    el.appendChild(li);
+  }
+}
+
+function showResult(job) {
+  $("resultCard").hidden = false;
+  const s = job.summary || {};
+  const v = s.verdict || job.verdict || "UNKNOWN";
+  $("verdict").textContent = v;
+  $("verdict").className = "verdict " + v;
+  $("runtime").textContent = (s.mode || job.mode || "") + " · " + (s.runtime_s != null ? s.runtime_s + "s" : "");
+  fillList($("blockers"), s.blockers || [], "blocker");
+  fillList($("warnings"), s.warnings || [], "warning");
+  const arts = job.artifacts || {};
+  const hud = arts.hud || {};
+  $("hud").innerHTML = "";
+  for (const [k, url] of Object.entries(hud)) {
+    if (!url) continue;
+    $("hud").innerHTML += `<figure><img src="${url}" alt="${k}"><figcaption>${k.replaceAll("_"," ")}</figcaption></figure>`;
+  }
+  if (!$("hud").innerHTML) $("hud").innerHTML = "<p class='hint'>No HUD screenshots in this run.</p>";
+  const gp = s.gamepad_audit;
+  if (gp) {
+    const sum = gp.summary || {};
+    const findings = gp.findings || [];
+    $("gamepad").innerHTML = `Modal opens: ${sum.modal_opens || 0}. Focus OK: ${sum.focus_ok || 0}. Circle-close OK: ${sum.circle_close_ok || 0}. Findings: ${findings.length}.` +
+      (findings.length ? "<ul class='issues'>" + findings.map(f => `<li class="warning">${f.id || ""} ${f.message || ""}</li>`).join("") + "</ul>" : " Controller checks look OK.");
+  } else {
+    $("gamepad").textContent = "Gamepad audit did not run or produced no result.";
+  }
+  $("squad").innerHTML = "";
+  if (arts.squad_still) $("squad").innerHTML += `<figure><img src="${arts.squad_still}" alt="squad still"><figcaption>squad still</figcaption></figure>`;
+  if (arts.squad_video) $("squad").innerHTML += `<figure><video src="${arts.squad_video}" controls></video><figcaption>squad play-test video</figcaption></figure>`;
+  if (!$("squad").innerHTML) $("squad").innerHTML = "<p class='hint'>Run Full mode to get the AI squad still and video.</p>";
+  const links = [];
+  if (arts.report_md) links.push(`<a href="${arts.report_md}" target="_blank">REPORT.md</a>`);
+  if (arts.report_json) links.push(`<a href="${arts.report_json}" target="_blank">qa_report.json</a>`);
+  if (arts.gate) links.push(`<a href="${arts.gate}" target="_blank">prepublish_gate.txt</a>`);
+  if (arts.replay) links.push(`<a href="${arts.replay_viewer}" target="_blank">replay viewer</a>`);
+  $("links").innerHTML = links.join(" · ") || "No report files.";
+}
+
+async function pollJob() {
+  if (!jobId) return;
+  const r = await fetch("/api/job/" + jobId);
+  const job = await r.json();
+  $("log").textContent = job.log || "(waiting for output…)";
+  $("log").scrollTop = $("log").scrollHeight;
+  if (job.status === "running" || job.status === "queued") {
+    setStatus($("runStatus"), job.status, "running");
+    return;
+  }
+  clearInterval(poll);
+  poll = null;
+  $("run").disabled = false;
+  if (job.status === "error") {
+    setStatus($("runStatus"), "error", "fail");
+    $("log").textContent += "\n" + (job.error || "");
+    return;
+  }
+  const v = (job.summary && job.summary.verdict) || job.verdict;
+  setStatus($("runStatus"), v || "done", v === "FAIL" ? "fail" : (v === "PASS" ? "pass" : "warn"));
+  showResult(job);
+  loadRuns();
+}
+
+$("useSample").onclick = () => { $("target").value = "sample"; };
+$("file").onchange = async (ev) => {
+  const f = ev.target.files[0];
+  if (!f) return;
+  const fd = new FormData();
+  fd.append("file", f, f.name);
+  const r = await fetch("/api/upload", { method: "POST", body: fd });
+  const d = await r.json();
+  if (d.error) { alert(d.error); return; }
+  $("target").value = d.path;
+};
+$("run").onclick = async () => {
+  const target = $("target").value.trim() || "sample";
+  $("run").disabled = true;
+  $("resultCard").hidden = true;
+  $("log").textContent = "Starting…";
+  setStatus($("runStatus"), "starting", "running");
+  const r = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ target, mode: $("mode").value }) });
+  const d = await r.json();
+  if (d.error) {
+    $("run").disabled = false;
+    setStatus($("runStatus"), "error", "fail");
+    $("log").textContent = d.error;
+    return;
+  }
+  jobId = d.job_id;
+  poll = setInterval(pollJob, 700);
+  pollJob();
+};
+
+health();
+loadRuns();
+</script>
+</body>
+</html>
